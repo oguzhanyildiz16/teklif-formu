@@ -60,6 +60,10 @@ button[disabled]{opacity:.55;cursor:default}
 .status{font-size:13px;color:var(--muted);min-height:1.3em;margin:0}
 .status.err{color:var(--danger)}
 [hidden]{display:none !important}
+body.kilitli .wrap{display:none}
+body:not(.kilitli) #kilit{display:none}
+#kilit{max-width:520px;margin:64px auto;padding:24px 20px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+#kilit p{color:var(--muted);margin:10px 0 0}
 details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--brand)}
 a{color:var(--brand)}
 .saved{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
@@ -123,7 +127,8 @@ a{color:var(--brand)}
 @media (prefers-reduced-motion:no-preference){button{transition:border-color .12s}}
 </style>
 </head>
-<body>
+<body class="kilitli">
+<div id="kilit"><h1>Teklif formu</h1><p id="kilitMesaj" role="status">Açılıyor…</p></div>
 <div class="wrap">
   <div class="col">
     <header>
@@ -144,29 +149,6 @@ a{color:var(--brand)}
         <button type="button" class="firma tur" id="fTur-cetvel" data-tur="cetvel" aria-pressed="false">Birim fiyat cetveli</button>
       </div>
       <p class="hint">Cetvelde her satıra miktar girilir; satır tutarları ve toplam kendiliğinden hesaplanır.</p>
-    </section>
-
-    <section class="card" id="baglanti">
-      <h2>GitHub bağlantısı</h2>
-      <p class="status" id="bagDurum" role="status"></p>
-      <div id="bagForm" class="col" style="gap:10px">
-        <label for="fToken">Erişim anahtarı (token)
-          <input type="password" id="fToken" autocomplete="off" placeholder="github_pat_…">
-        </label>
-        <button type="button" class="primary" id="btnBaglan">Bağlan</button>
-        <details>
-          <summary>Anahtar nasıl alınır?</summary>
-          <ol class="hint" style="padding-left:18px;margin:8px 0 0;display:flex;flex-direction:column;gap:4px">
-            <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub'da yeni anahtar sayfasını</a> açın.</li>
-            <li>Bir ad yazın, süre seçin.</li>
-            <li>"Only select repositories" seçip <b>teklif-kayitlari</b> deposunu işaretleyin.</li>
-            <li>Permissions bölümünde <b>Contents</b> iznini "Read and write" yapın.</li>
-            <li>"Generate token" deyin, çıkan anahtarı kopyalayıp yukarıdaki kutuya yapıştırın.</li>
-          </ol>
-          <p class="hint" style="margin-top:8px">Anahtar yalnızca bu cihazın tarayıcısında saklanır.</p>
-        </details>
-      </div>
-      <button type="button" id="btnKes" hidden>Bu cihazdan bağlantıyı kaldır</button>
     </section>
 
     <section class="card">
@@ -227,8 +209,16 @@ a{color:var(--brand)}
 
     <section class="card">
       <h2>Kayıtlı teklifler</h2>
-      <p class="status" id="listStatus">Kayıtları görmek için GitHub bağlantısını kurun.</p>
+      <p class="status" id="listStatus"></p>
       <ul class="saved" id="liste"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Bağlantıyı paylaş</h2>
+      <p class="hint">Formu kullanmasını istediğiniz kişiye bu bağlantıyı gönderin. Bağlantıyı alan herkes formu açabilir; bağlantısı olmayan açamaz.</p>
+      <div class="actions"><button type="button" id="btnLink">Bağlantıyı kopyala</button></div>
+      <input type="text" id="fLink" readonly hidden aria-label="Paylaşım bağlantısı">
+      <p class="status" id="linkDurum" role="status"></p>
     </section>
   </div>
 
@@ -486,62 +476,36 @@ document.body.appendChild(el("datalist",{id:"birimler"},["TL/M.TÜL +KDV","TL/M�
 
 function durum(m,hata){const s=$("status");s.textContent=m;s.classList.toggle("err",!!hata);}
 
-/* ---------- GitHub kayıt deposu ---------- */
-const GH={owner:"sniperx16",repo:"teklif-kayitlari",dosya:"teklifler.json"};
-const ANAHTAR="teklifFormuGithubAnahtari";
-let token=null, kayitlar=[], silOnay=null;
-function ghIstek(yol,ayar){
-  ayar=ayar||{};
-  return fetch("https://api.github.com/repos/"+GH.owner+"/"+GH.repo+yol,{method:ayar.method||"GET",cache:"no-store",body:ayar.body,
-    headers:{Authorization:"Bearer "+token,Accept:ayar.ham?"application/vnd.github.raw+json":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});
-}
-const b64yaz=s=>{const b=new TextEncoder().encode(s);let t="";for(let i=0;i<b.length;i+=8192)t+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(t);};
-const b64oku=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,"")),c=>c.charCodeAt(0)));
-async function listeOku(){ // {liste, sha}
-  const r=await ghIstek("/contents/"+GH.dosya+"?t="+Date.now());
-  if(r.status===404) return {liste:[],sha:null};
-  if(!r.ok) throw new Error("okuma");
-  const j=await r.json(); let liste=[];
-  try{const v=JSON.parse(b64oku(j.content||""));if(Array.isArray(v))liste=v;}catch(e){throw new Error("bozuk");}
-  return {liste:liste,sha:j.sha};
-}
-async function listeDegistir(fn,mesaj){ // oku, değiştir, yaz; çakışmada bir kez yeniden dene
-  for(let deneme=0;deneme<2;deneme++){
-    const o=await listeOku(), yeni=fn(o.liste);
-    const govde={message:mesaj,content:b64yaz(JSON.stringify(yeni,null,1))}; if(o.sha)govde.sha=o.sha;
-    const r=await ghIstek("/contents/"+GH.dosya,{method:"PUT",body:JSON.stringify(govde)});
-    if(r.ok){kayitlar=yeni;listeCiz();return;}
-    if(r.status!==409&&r.status!==422) throw new Error("yazma");
-  }
-  throw new Error("yazma");
-}
+/* ---------- kayıt (bu cihazın tarayıcısında) ---------- */
+const KAYIT_ANAHTAR="teklifFormuKayitlar", LINK_ANAHTAR="teklifFormuBaglantiAnahtari";
+let kayitlar=[], silOnay=null, linkAnahtar=null;
+function kayitOku(){try{const v=JSON.parse(localStorage.getItem(KAYIT_ANAHTAR)||"[]");return Array.isArray(v)?v.filter(x=>x&&typeof x==="object"):[];}catch(e){return [];}}
+function kayitYaz(l){localStorage.setItem(KAYIT_ANAHTAR,JSON.stringify(l));kayitlar=l;listeCiz();}
 function sirala(l){return l.slice().sort((a,b)=>String(b.guncelleme||"").localeCompare(String(a.guncelleme||"")));}
 async function kaydet(sessiz){
-  if(!token){ if(!sessiz) durum("Kaydetmek için önce yukarıdan GitHub bağlantısını kurun.",true); return false; }
   try{
     const id=currentId||uid();
     const kayit=Object.assign(JSON.parse(JSON.stringify(state)),{id:id,guncelleme:new Date().toISOString()});
-    await listeDegistir(l=>sirala([kayit].concat(l.filter(x=>x&&x.id!==id))),"Teklif kaydedildi");
-    currentId=id; listeCiz();
-    if(!sessiz) durum("Teklif kaydedildi.");
+    currentId=id;
+    kayitYaz(sirala([kayit].concat(kayitOku().filter(x=>x.id!==id))));
+    if(!sessiz) durum("Teklif bu cihaza kaydedildi.");
     return true;
-  }catch(e){ durum("Kaydedilemedi. Bağlantınızı kontrol edip yeniden deneyin.",true); return false; }
+  }catch(e){ durum("Kaydedilemedi. Tarayıcının depolama alanı dolu ya da kapalı olabilir.",true); return false; }
 }
 $("btnKaydet").addEventListener("click",()=>kaydet(false));
 function listeCiz(){
   const ul=$("liste"); ul.textContent="";
-  if(token) $("listStatus").textContent=kayitlar.length?"":"Henüz kayıtlı teklif yok.";
+  $("listStatus").textContent=kayitlar.length?"Kayıtlar bu cihazın tarayıcısında saklanır.":"Henüz kayıtlı teklif yok. Kayıtlar bu cihazın tarayıcısında saklanır.";
   kayitlar.forEach(d=>{
-    if(!d||typeof d!=="object") return;
     const p=String(d.tarih||"").split("-");
     const baslik=(d.kime||"İsimsiz")+(d.yer?" · "+d.yer:"")+(d.tur==="cetvel"?(d.isAdi?" · "+d.isAdi:"")+" · cetvel":(d.metre?" · "+d.metre+" m":""));
     const ac=el("button",{type:"button",text:"Aç"});
     ac.addEventListener("click",()=>{state=temizle(d);seciliFirma=state.firma;currentId=d.id;alanlariDoldur();degisti();listeCiz();durum("Kayıtlı teklif açıldı.");window.scrollTo({top:0});});
     const sil=el("button",{type:"button",class:"x",text:silOnay===d.id?"Kalıcı olarak sil":"Sil"});
-    sil.addEventListener("click",async()=>{
+    sil.addEventListener("click",()=>{
       if(silOnay!==d.id){silOnay=d.id;listeCiz();return;}
       silOnay=null;
-      try{await listeDegistir(l=>l.filter(x=>x&&x.id!==d.id),"Teklif silindi");if(currentId===d.id)currentId=null;durum("Teklif silindi.");}catch(e){durum("Silinemedi. Yeniden deneyin.",true);listeCiz();}
+      try{if(currentId===d.id)currentId=null;kayitYaz(kayitOku().filter(x=>x.id!==d.id));durum("Teklif silindi.");}catch(e){durum("Silinemedi. Yeniden deneyin.",true);listeCiz();}
     });
     ul.appendChild(el("li",{class:d.id===currentId?"cur":""},[
       el("div",null,[el("div",{class:"f",text:(FIRMALAR[d.firma]||FIRMALAR.han).ad}),el("div",{class:"t",text:baslik}),el("div",{class:"d",text:p.length===3?p[2]+"."+p[1]+"."+p[0]:""})]),
@@ -549,41 +513,24 @@ function listeCiz(){
     ]));
   });
 }
-function bagGorunum(m,hata){
-  const d=$("bagDurum"); d.textContent=m; d.classList.toggle("err",!!hata);
-  $("bagForm").hidden=!!token; $("btnKes").hidden=!token;
+
+/* ---------- bağlantı ---------- */
+function tamBaglanti(){return location.origin+location.pathname+"#k="+linkAnahtar;}
+$("btnLink").addEventListener("click",async()=>{
+  const l=tamBaglanti(), kutu=$("fLink");
+  try{await navigator.clipboard.writeText(l);$("linkDurum").textContent="Bağlantı kopyalandı. İstediğiniz kişiye gönderebilirsiniz.";}
+  catch(e){kutu.hidden=false;kutu.value=l;kutu.focus();kutu.select();$("linkDurum").textContent="Kutudaki bağlantıyı kopyalayın.";}
+});
+async function veriAc(k){
+  let r; try{r=await fetch("veri.bin?t="+Date.now(),{cache:"no-store"});}catch(e){throw new Error("ag");}
+  if(!r.ok) throw new Error("ag");
+  const buf=new Uint8Array(await r.arrayBuffer());
+  const ham=Uint8Array.from(atob(k.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+  const key=await crypto.subtle.importKey("raw",ham,"AES-GCM",false,["decrypt"]);
+  const acik=await crypto.subtle.decrypt({name:"AES-GCM",iv:buf.subarray(0,12)},key,buf.subarray(12));
+  return JSON.parse(new TextDecoder().decode(acik));
 }
-async function baglan(aday,elle){
-  token=aday; bagGorunum("Bağlanılıyor…");
-  try{
-    const r=await ghIstek("");
-    if(!r.ok){
-      token=null;
-      if(r.status===401){try{localStorage.removeItem(ANAHTAR);}catch(e){} bagGorunum("Anahtar geçersiz ya da süresi dolmuş. Yeni bir anahtar oluşturup yapıştırın.",true);}
-      else if(r.status===404||r.status===403) bagGorunum("Bu anahtarın teklif-kayitlari deposuna erişimi yok. Anahtarı oluştururken o depoyu seçin.",true);
-      else bagGorunum("GitHub'a ulaşılamadı. Biraz sonra yeniden deneyin.",true);
-      return;
-    }
-  }catch(e){ token=null; bagGorunum("GitHub'a ulaşılamadı. İnternet bağlantınızı kontrol edin.",true); return; }
-  if(elle){try{localStorage.setItem(ANAHTAR,aday);}catch(e){}}
-  $("fToken").value="";
-  bagGorunum("Bağlı. Teklifler GitHub'daki gizli teklif-kayitlari deposuna kaydediliyor.");
-  $("listStatus").textContent="Kayıtlar yükleniyor…";
-  const isler=[
-    Promise.all(Object.keys(FIRMALAR).map(f=>ghIstek("/contents/"+FIRMALAR[f].kase,{ham:true}).then(r=>r.ok?r.blob():null).then(b=>b?new Promise(c=>{const fr=new FileReader();fr.onload=()=>c(fr.result);fr.onerror=()=>c(null);fr.readAsDataURL(b);}):null).then(u=>{if(u){kaseUrls[f]=u;onizle();}}))),
-    ghIstek("/contents/sablon.json",{ham:true}).then(r=>r.ok?r.json():null).then(sb=>{
-      if(!sb||typeof sb!=="object") return;
-      const bos=govde(state)===govde(bosTeklif(state.firma,state.tur));
-      SABLONLAR=sb.kalemler||sb.notlar?{han:sb}:sb;
-      if(!currentId&&bos){sablonUygula();alanlariDoldur();onizle();}
-    }),
-    listeOku().then(o=>{kayitlar=sirala(o.liste);listeCiz();})
-  ];
-  const sonuc=await Promise.allSettled(isler);
-  if(sonuc[2].status==="rejected") $("listStatus").textContent="Kayıtlar okunamadı. Sayfayı yenileyip yeniden deneyin.";
-}
-$("btnBaglan").addEventListener("click",()=>{const v=$("fToken").value.trim();if(!v){bagGorunum("Önce anahtarı kutuya yapıştırın.",true);return;}baglan(v,true);});
-$("btnKes").addEventListener("click",()=>{try{localStorage.removeItem(ANAHTAR);}catch(e){} token=null;kayitlar=[];kaseUrls={};listeCiz();onizle();$("listStatus").textContent="Kayıtları görmek için GitHub bağlantısını kurun.";bagGorunum("Bağlantı bu cihazdan kaldırıldı.");});
+function kilitle(m){document.body.classList.add("kilitli");$("kilitMesaj").textContent=m;}
 
 /* ---------- PDF ---------- */
 function dosyaAdi(){
@@ -605,18 +552,29 @@ $("btnPdf").addEventListener("click",async()=>{
     const kayit=await kaydet(true);
     const blob=await pdfUret(), ad=dosyaAdi();
     const a=el("a",{href:URL.createObjectURL(blob),download:ad});document.body.appendChild(a);a.click();a.remove();
-    durum(kayit?"PDF indirildi, teklif kaydedildi.":token?"PDF indirildi. Teklif kaydedilemedi.":"PDF indirildi. GitHub bağlantısı kurulmadığı için teklif kaydedilmedi.",!kayit);
+    durum(kayit?"PDF indirildi, teklif bu cihaza kaydedildi.":"PDF indirildi. Teklif kaydedilemedi.",!kayit);
   }catch(e){
     durum(e&&e.message==="kitaplik"?"PDF aracı yüklenemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin.":"PDF oluşturulamadı. Yeniden deneyin.",true);
   }finally{btn.disabled=false;}
 });
 
 /* ---------- başlat ---------- */
-antetCiz(); alanlariDoldur(); onizle(); olcekle();
-if(window.ResizeObserver) new ResizeObserver(olcekle).observe($("scaler")); else addEventListener("resize",olcekle);
-if(document.fonts&&document.fonts.ready) document.fonts.ready.then(onizle);
-let sakli=null; try{sakli=localStorage.getItem(ANAHTAR);}catch(e){}
-if(sakli) baglan(sakli,false); else bagGorunum("Kaşe/imza ve kayıtlı teklifler gizli bir GitHub deposunda durur. Bu cihazı bir kez bağlamanız yeterli.");
+try{localStorage.removeItem("teklifFormuGithubAnahtari");}catch(e){}
+let anahtar=null; const hm=location.hash.match(/k=([A-Za-z0-9_-]{20,})/);
+if(hm){anahtar=hm[1];try{localStorage.setItem(LINK_ANAHTAR,anahtar);}catch(e){} try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}}
+else{try{anahtar=localStorage.getItem(LINK_ANAHTAR);}catch(e){}}
+if(!anahtar) kilitle("Bu form yalnızca size gönderilen özel bağlantıyla açılır. Bağlantıyı gönderen kişiden yeniden isteyin.");
+else veriAc(anahtar).then(v=>{
+  linkAnahtar=anahtar; SABLONLAR=v.sablon||{}; kaseUrls=v.kase||{};
+  state=bosTeklif(seciliFirma,"birim"); kayitlar=sirala(kayitOku());
+  document.body.classList.remove("kilitli");
+  antetCiz(); alanlariDoldur(); onizle(); olcekle(); listeCiz();
+  if(window.ResizeObserver) new ResizeObserver(olcekle).observe($("scaler")); else addEventListener("resize",olcekle);
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(onizle);
+}).catch(e=>{
+  if(e&&e.message==="ag") kilitle("Form verisi yüklenemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin.");
+  else{try{localStorage.removeItem(LINK_ANAHTAR);}catch(x){} kilitle("Bu bağlantı geçerli değil. Bağlantıyı gönderen kişiden yenisini isteyin.");}
+});
 })();
 </script>
 </body>

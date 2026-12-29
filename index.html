@@ -102,6 +102,19 @@ a{color:var(--brand)}
 #cFootLine{top:1062px}
 #cFoot{position:absolute;left:40px;right:52px;top:1074px;display:flex;justify-content:center;gap:48px;font-family:"Barlow Semi Condensed","Arial Narrow",sans-serif;font-weight:600;font-size:15.5px;color:#444;white-space:nowrap}
 #sheet.firma-cks #pStamp{width:236px;margin-right:0}
+#sheet.tur-cetvel #pBody{left:70px;right:58px}
+#sheet.tur-cetvel #pBody .ttl{margin-bottom:2.4em}
+#sheet.tur-cetvel #pBody .kime{text-align:center;padding-left:0;margin-bottom:1.1em}
+#sheet.tur-cetvel #pBody .para{text-align:center;text-indent:0;margin-bottom:2em}
+#pBody .cb{text-align:center;font-weight:700;margin:0 0 .5em}
+#pBody table.cet{font-size:.86em;line-height:1.25;margin-bottom:1.6em}
+#pBody table.cet th,#pBody table.cet td{border:1px solid #333;padding:.22em .4em;font-weight:400;vertical-align:middle}
+#pBody table.cet th{font-weight:700;text-align:center;white-space:nowrap}
+#pBody table.cet td.c{text-align:center;white-space:nowrap}
+#pBody table.cet td.no{text-align:center;font-weight:700}
+#pBody table.cet td.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#pBody table.cet td.tt{text-align:center;font-weight:700;font-style:italic;text-decoration:underline}
+#pBody table.cet td.tv{text-align:right;font-weight:700;font-style:italic;text-decoration:underline;white-space:nowrap}
 .firmalar{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .firma{padding:14px 10px;font-size:15px;border-width:2px}
 .firma[aria-pressed="true"]{border-color:var(--brand);background:var(--brand);color:var(--brand-ink)}
@@ -125,6 +138,12 @@ a{color:var(--brand)}
         <button type="button" class="firma" id="fFirma-cks" data-firma="cks" aria-pressed="false">CKS Yıldız İnşaat</button>
       </div>
       <p class="hint">Antet, kaşe/imza ve hazır notlar seçilen firmaya göre gelir.</p>
+      <h2 style="margin-top:6px">Teklif türü</h2>
+      <div class="firmalar" role="group" aria-label="Teklif türü">
+        <button type="button" class="firma tur" id="fTur-birim" data-tur="birim" aria-pressed="true">Birim fiyat teklifi</button>
+        <button type="button" class="firma tur" id="fTur-cetvel" data-tur="cetvel" aria-pressed="false">Birim fiyat cetveli</button>
+      </div>
+      <p class="hint">Cetvelde her satıra miktar girilir; satır tutarları ve toplam kendiliğinden hesaplanır.</p>
     </section>
 
     <section class="card" id="baglanti">
@@ -175,7 +194,7 @@ a{color:var(--brand)}
         <label for="fYer">Bölge / yer
           <input type="text" id="fYer" placeholder="Örn. Bodrum" autocomplete="off">
         </label>
-        <label for="fMetre">Kaç metre palplanş
+        <label for="fMetre" id="lMetre">Kaç metre palplanş
           <input type="text" id="fMetre" inputmode="decimal" placeholder="Örn. 120" autocomplete="off">
         </label>
       </div>
@@ -183,6 +202,7 @@ a{color:var(--brand)}
         <input type="text" id="fIs" autocomplete="off">
       </label>
       <div id="kalemler" class="col" style="gap:10px"></div>
+      <p class="status" id="cetvelToplam" hidden></p>
       <button type="button" class="ghost" id="btnKalem">+ İş kalemi ekle</button>
     </section>
 
@@ -251,26 +271,33 @@ const bugun=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth
 
 const FIRMALAR={
   han:{ad:"Han Grup",dosya:"HAN GRUP",kase:"kase-imza.webp",isAdi:"Palplanş Çakım",
-    cumle:(yer,m,is)=>yer+" Bölgesindeki "+m+" metre olan "+is+" İşinizi Aşağıdaki Fiyatlardan Yapmayı Taahhüt Ederiz."},
+    cumle:(yer,m,is)=>yer+" Bölgesindeki "+m+" metre olan "+is+" İşinizi Aşağıdaki Fiyatlardan Yapmayı Taahhüt Ederiz.",
+    cumleCetvel:(yer,is)=>yer+" Bölgesindeki "+is+" İşinizi Aşağıdaki Fiyatlarla Yapmayı Taahhüt Ederiz."},
   cks:{ad:"CKS Yıldız İnşaat",dosya:"CKS YILDIZ İNŞAAT",kase:"kase-imza-cks.webp",isAdi:"palplanş çakım",
-    cumle:(yer,m,is)=>yer+" Bölgesindeki "+m+" metre olan "+is+" işinizi aşağıdaki fiyatlardan yapmayı taahhüt ederiz."}
+    cumle:(yer,m,is)=>yer+" Bölgesindeki "+m+" metre olan "+is+" işinizi aşağıdaki fiyatlardan yapmayı taahhüt ederiz.",
+    cumleCetvel:(yer,is)=>yer+" Bölgesindeki "+is+" işinizi aşağıdaki fiyatlarla yapmayı taahhüt ediyoruz."}
 };
 const FIRMA_ANAHTAR="teklifFormuFirma";
 let SABLONLAR={}, kaseUrls={}; // asıl şablon ve kaşeler gizli depodan gelir
 let seciliFirma="han"; try{const f=localStorage.getItem(FIRMA_ANAHTAR);if(FIRMALAR[f])seciliFirma=f;}catch(e){}
-function bosTeklif(firma){
-  firma=FIRMALAR[firma]?firma:seciliFirma; const SABLON=SABLONLAR[firma]||{};
-  return {firma:firma,tarih:bugun(),hitap:"dikkat",kime:"",yer:"",metre:"",isAdi:FIRMALAR[firma].isAdi,
+const TURLER=["birim","cetvel"];
+const notYap=(l)=>(Array.isArray(l)?l:[]).map((m,i)=>m&&typeof m==="object"?{id:"n"+i,metin:String(m.metin||""),sec:m.sec!==false}:{id:"n"+i,metin:String(m),sec:true});
+function bosTeklif(firma,tur){
+  firma=FIRMALAR[firma]?firma:seciliFirma; tur=TURLER.includes(tur)?tur:"birim";
+  const SABLON=SABLONLAR[firma]||{}, C=SABLON.cetvel||{};
+  return {firma:firma,tur:tur,tarih:bugun(),hitap:"dikkat",kime:"",yer:"",metre:"",isAdi:tur==="cetvel"?String(C.isAdi||""):FIRMALAR[firma].isAdi,
     kalemler:(Array.isArray(SABLON.kalemler)&&SABLON.kalemler.length?SABLON.kalemler:[{aciklama:"",fiyat:"",birim:"TL/M.TÜL +KDV"}]).map(k=>({id:uid(),aciklama:String(k.aciklama||""),fiyat:String(k.fiyat||""),birim:String(k.birim||"TL/M.TÜL +KDV")})),
-    notlar:(Array.isArray(SABLON.notlar)?SABLON.notlar:[]).map((m,i)=>({id:"n"+i,metin:String(m),sec:true}))};
+    cetvel:(Array.isArray(C.satirlar)&&C.satirlar.length?C.satirlar:[{}]).map(k=>({id:uid(),tanim:String(k.tanim||""),birim:String(k.birim||""),miktar:String(k.miktar||""),fiyat:String(k.fiyat||"")})),
+    notlar:notYap(tur==="cetvel"?C.notlar:SABLON.notlar)};
 }
 function temizle(v){ // kayıttan gelen veriyi güvenli biçime getir
-  const s=v&&typeof v==="object"?v:{}, firma=FIRMALAR[s.firma]?s.firma:"han", b=bosTeklif(firma);
+  const s=v&&typeof v==="object"?v:{}, firma=FIRMALAR[s.firma]?s.firma:"han", tur=TURLER.includes(s.tur)?s.tur:"birim", b=bosTeklif(firma,tur);
   const str=(x,d)=>typeof x==="string"?x:d;
-  return {firma:firma,tarih:/^\d{4}-\d{2}-\d{2}$/.test(s.tarih)?s.tarih:b.tarih,
+  return {firma:firma,tur:tur,tarih:/^\d{4}-\d{2}-\d{2}$/.test(s.tarih)?s.tarih:b.tarih,
     hitap:["dikkat","sayin","duz"].includes(s.hitap)?s.hitap:"dikkat",
     kime:str(s.kime,""),yer:str(s.yer,""),metre:str(s.metre,""),isAdi:str(s.isAdi,b.isAdi),
     kalemler:Array.isArray(s.kalemler)?s.kalemler.map(k=>({id:str(k&&k.id,uid()),aciklama:str(k&&k.aciklama,""),fiyat:str(k&&k.fiyat,""),birim:str(k&&k.birim,"TL/M.TÜL +KDV")})):b.kalemler,
+    cetvel:Array.isArray(s.cetvel)?s.cetvel.map(k=>({id:str(k&&k.id,uid()),tanim:str(k&&k.tanim,""),birim:str(k&&k.birim,""),miktar:str(k&&k.miktar,""),fiyat:str(k&&k.fiyat,"")})):b.cetvel,
     notlar:Array.isArray(s.notlar)?s.notlar.map(n=>({id:str(n&&n.id,uid()),metin:str(n&&n.metin,""),sec:!!(n&&n.sec)})):b.notlar};
 }
 
@@ -293,6 +320,9 @@ function hitapMetni(){
   return (state.kime.trim()?iyelik(k):k)+" Dikkatine;";
 }
 function tarihMetni(){const p=state.tarih.split("-");return p[2]+" / "+p[1]+" / "+p[0];}
+function sayi(v){const t=String(v).trim();if(!t)return NaN;return Number(t.replace(/[\s₺]/g,"").replace(/\./g,"").replace(",","."));}
+const para=n=>n.toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2});
+function cetvelToplam(){let t=0,var_=false;state.cetvel.forEach(k=>{const a=sayi(k.miktar)*sayi(k.fiyat);if(isFinite(a)){t+=a;var_=true;}});return var_?t:NaN;}
 function fiyatBicim(v){
   const t=String(v).trim(); if(!t) return "";
   const n=Number(t.replace(/\s/g,"").replace(/\./g,"").replace(",","."));
@@ -315,21 +345,37 @@ function antetCiz(){
 
 /* ---------- önizleme ---------- */
 function onizle(){
-  $("sheet").className="firma-"+state.firma;
+  $("sheet").className="firma-"+state.firma+" tur-"+state.tur;
   $("pDate").textContent=tarihMetni(); $("cDate").textContent="Tarih: "+tarihMetni();
   const b=$("pBody"); b.textContent=""; b.style.fontSize="";
   b.appendChild(el("p",{class:"ttl",text:"TEKLİF"}));
   b.appendChild(el("p",{class:"kime",text:hitapMetni()}));
   const yer=state.yer.trim()||"…………", m=state.metre.trim()||"……", is=state.isAdi.trim()||"…………";
-  b.appendChild(el("p",{class:"para",text:FIRMALAR[state.firma].cumle(yer,m,is)}));
-  if(state.kalemler.length){
+  if(state.tur==="cetvel"){
+    b.appendChild(el("p",{class:"para",text:FIRMALAR[state.firma].cumleCetvel(yer,is)}));
+    b.appendChild(el("p",{class:"cb",text:"BİRİM FİYAT TEKLİF CETVELİ"}));
     const tb=el("tbody");
-    state.kalemler.forEach(k=>{
-      const f=fiyatBicim(k.fiyat);
-      tb.appendChild(el("tr",null,[el("td",{text:k.aciklama.trim()||"…………"}),el("td",{class:"p",text:((f||"………")+" "+k.birim.trim()).trim()})]));
+    state.cetvel.forEach((k,i)=>{
+      const mi=sayi(k.miktar), bf=sayi(k.fiyat), tu=mi*bf;
+      tb.appendChild(el("tr",null,[el("td",{class:"no",text:String(i+1)}),el("td",{text:k.tanim.trim()}),el("td",{class:"c",text:k.birim.trim()}),
+        el("td",{class:"c",text:isFinite(mi)?para(mi):k.miktar.trim()}),el("td",{class:"r",text:isFinite(bf)?"₺"+para(bf):k.fiyat.trim()}),el("td",{class:"r",text:isFinite(tu)?"₺"+para(tu):""})]));
     });
-    b.appendChild(el("table",null,[tb]));
+    const top=cetvelToplam();
+    tb.appendChild(el("tr",null,[el("td"),el("td"),el("td",{class:"tt",colspan:"3",text:"Toplam Tutar"}),el("td",{class:"tv",text:isFinite(top)?"₺"+para(top):""})]));
+    b.appendChild(el("table",{class:"cet"},[
+      el("thead",null,[el("tr",null,["S. No.","Tanım","Birim","Miktar","Birim Fiyat","Fiyat"].map(t=>el("th",{text:t})))]),tb]));
+  }else{
+    b.appendChild(el("p",{class:"para",text:FIRMALAR[state.firma].cumle(yer,m,is)}));
+    if(state.kalemler.length){
+      const tb=el("tbody");
+      state.kalemler.forEach(k=>{
+        const f=fiyatBicim(k.fiyat);
+        tb.appendChild(el("tr",null,[el("td",{text:k.aciklama.trim()||"…………"}),el("td",{class:"p",text:((f||"………")+" "+k.birim.trim()).trim()})]));
+      });
+      b.appendChild(el("table",null,[tb]));
+    }
   }
+  const ft=$("cetvelToplam"); if(ft){const top=cetvelToplam();ft.textContent=isFinite(top)?"Toplam tutar: ₺"+para(top):"";}
   const sec=state.notlar.filter(n=>n.sec&&n.metin.trim());
   if(sec.length){
     b.appendChild(el("p",{class:"nh",text:"NOT"}));
@@ -346,26 +392,54 @@ function olcekle(){
 }
 
 /* ---------- form ---------- */
-function govde(t){return JSON.stringify([t.isAdi,t.kalemler.map(k=>[k.aciklama,k.fiyat,k.birim]),t.notlar.map(n=>[n.metin,n.sec])]);}
-function firmaDugmeleri(){document.querySelectorAll(".firma").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.firma===state.firma)));}
+function govde(t){return JSON.stringify([t.isAdi,t.kalemler.map(k=>[k.aciklama,k.fiyat,k.birim]),t.cetvel.map(k=>[k.tanim,k.birim,k.miktar,k.fiyat]),t.notlar.map(n=>[n.metin,n.sec])]);}
+function sablonUygula(){const y=bosTeklif(state.firma,state.tur);state.isAdi=y.isAdi;state.kalemler=y.kalemler;state.cetvel=y.cetvel;state.notlar=y.notlar;}
+function firmaDugmeleri(){document.querySelectorAll(".firma").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tur?b.dataset.tur===state.tur:b.dataset.firma===state.firma)));}
+function turSec(t){
+  if(!TURLER.includes(t)||t===state.tur) return;
+  const dokunulmadi=govde(state)===govde(bosTeklif(state.firma,state.tur));
+  state.tur=t;
+  if(dokunulmadi) sablonUygula();
+  alanlariDoldur(); degisti();
+  durum((t==="cetvel"?"Birim fiyat cetveli":"Birim fiyat teklifi")+" seçildi."+(dokunulmadi?"":" Notlar yazdığınız gibi bırakıldı."));
+}
 function firmaSec(f){
   if(!FIRMALAR[f]||f===state.firma) return;
-  const eski=bosTeklif(state.firma), dokunulmadi=govde(state)===govde(eski);
+  const eski=bosTeklif(state.firma,state.tur), dokunulmadi=govde(state)===govde(eski);
   seciliFirma=f; try{localStorage.setItem(FIRMA_ANAHTAR,f);}catch(e){}
   state.firma=f;
-  if(dokunulmadi){const y=bosTeklif(f);state.isAdi=y.isAdi;state.kalemler=y.kalemler;state.notlar=y.notlar;}
+  if(dokunulmadi) sablonUygula();
   alanlariDoldur(); degisti();
   durum(FIRMALAR[f].ad+" seçildi."+(dokunulmadi?"":" İş kalemleri ve notlar yazdığınız gibi bırakıldı."));
 }
-document.querySelectorAll(".firma").forEach(b=>b.addEventListener("click",()=>firmaSec(b.dataset.firma)));
+document.querySelectorAll(".firma").forEach(b=>b.addEventListener("click",()=>b.dataset.tur?turSec(b.dataset.tur):firmaSec(b.dataset.firma)));
 function alanlariDoldur(){
   firmaDugmeleri();
   $("fTarih").value=state.tarih; $("fHitap").value=state.hitap; $("fKime").value=state.kime;
   $("fYer").value=state.yer; $("fMetre").value=state.metre; $("fIs").value=state.isAdi;
+  const c=state.tur==="cetvel";
+  $("lMetre").hidden=c; $("cetvelToplam").hidden=!c;
+  $("fIs").placeholder=c?"Örn. Yağmur Suyu Kanalizasyon":"";
   kalemleriCiz(); notlariCiz();
+}
+function cetvelCiz(kutu){
+  state.cetvel.forEach((k,i)=>{
+    const alan=(on,key,ek)=>{const e=el("input",Object.assign({type:"text",id:on+"-"+k.id,autocomplete:"off"},ek||{}));e.value=k[key];e.addEventListener("input",()=>{k[key]=e.value;degisti();});return e;};
+    const a=el("textarea",{id:"ct-"+k.id,rows:"2"}); a.value=k.tanim; a.addEventListener("input",()=>{k.tanim=a.value;degisti();});
+    const br=alan("cb","birim",{list:"olcuBirimleri",placeholder:"M3"}), mi=alan("cm","miktar",{inputmode:"decimal",placeholder:"0,00"}), f=alan("cf","fiyat",{inputmode:"decimal",placeholder:"0,00"});
+    [[mi,"miktar"],[f,"fiyat"]].forEach(([e,key])=>e.addEventListener("blur",()=>{const v=fiyatBicim(e.value);if(v&&v!==e.value){e.value=v;k[key]=v;degisti();}}));
+    const sil=el("button",{type:"button",class:"x",text:"Kaldır","aria-label":(i+1)+". satırı kaldır"});
+    sil.addEventListener("click",()=>{state.cetvel=state.cetvel.filter(z=>z!==k);kalemleriCiz();degisti();});
+    kutu.appendChild(el("div",{class:"item"},[
+      el("div",{class:"item-head"},[el("span",{text:"Satır "+(i+1)}),sil]),
+      el("label",{for:a.id,text:"Tanım"},[a]),
+      el("div",{class:"row",style:"grid-template-columns:repeat(3,minmax(0,1fr))"},[el("label",{for:br.id,text:"Birim"},[br]),el("label",{for:mi.id,text:"Miktar"},[mi]),el("label",{for:f.id,text:"Birim fiyat (₺)"},[f])])
+    ]));
+  });
 }
 function kalemleriCiz(){
   const kutu=$("kalemler"); kutu.textContent="";
+  if(state.tur==="cetvel"){cetvelCiz(kutu);return;}
   state.kalemler.forEach((k,i)=>{
     const a=el("textarea",{id:"ka-"+k.id,rows:"2"}); a.value=k.aciklama;
     a.addEventListener("input",()=>{k.aciklama=a.value;degisti();});
@@ -400,11 +474,14 @@ function degisti(){onizle();}
 [["fTarih","tarih"],["fHitap","hitap"],["fKime","kime"],["fYer","yer"],["fMetre","metre"],["fIs","isAdi"]].forEach(([id,key])=>{
   $(id).addEventListener("input",()=>{const v=$(id).value;if(key==="tarih"&&!v)return;state[key]=v;degisti();});
 });
-$("btnKalem").addEventListener("click",()=>{const k={id:uid(),aciklama:"",fiyat:"",birim:"TL/M.TÜL +KDV"};state.kalemler.push(k);kalemleriCiz();degisti();const a=$("ka-"+k.id);if(a)a.focus();});
+$("btnKalem").addEventListener("click",()=>{
+  if(state.tur==="cetvel"){const c={id:uid(),tanim:"",birim:"",miktar:"",fiyat:""};state.cetvel.push(c);kalemleriCiz();degisti();const t=$("ct-"+c.id);if(t)t.focus();return;}
+  const k={id:uid(),aciklama:"",fiyat:"",birim:"TL/M.TÜL +KDV"};state.kalemler.push(k);kalemleriCiz();degisti();const a=$("ka-"+k.id);if(a)a.focus();});
 function notEkle(){const t=$("fYeniNot"),v=t.value.trim();if(!v)return;state.notlar.push({id:uid(),metin:v,sec:true});t.value="";notlariCiz();degisti();}
 $("btnNot").addEventListener("click",notEkle);
 $("fYeniNot").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();notEkle();}});
-$("btnYeni").addEventListener("click",()=>{state=bosTeklif(state.firma);currentId=null;alanlariDoldur();degisti();listeCiz();durum("Yeni teklif açıldı. Tarih bugüne ayarlandı.");});
+$("btnYeni").addEventListener("click",()=>{state=bosTeklif(state.firma,state.tur);currentId=null;alanlariDoldur();degisti();listeCiz();durum("Yeni teklif açıldı. Tarih bugüne ayarlandı.");});
+document.body.appendChild(el("datalist",{id:"olcuBirimleri"},["M","M2","M3","AD","KG","TON","GÜN","GÖTÜRÜ"].map(v=>el("option",{value:v}))));
 document.body.appendChild(el("datalist",{id:"birimler"},["TL/M.TÜL +KDV","TL/M² +KDV","TL/ADET +KDV","TL/GÜN +KDV","TL/TON +KDV","TL +KDV"].map(v=>el("option",{value:v}))));
 
 function durum(m,hata){const s=$("status");s.textContent=m;s.classList.toggle("err",!!hata);}
@@ -457,7 +534,7 @@ function listeCiz(){
   kayitlar.forEach(d=>{
     if(!d||typeof d!=="object") return;
     const p=String(d.tarih||"").split("-");
-    const baslik=(d.kime||"İsimsiz")+(d.yer?" · "+d.yer:"")+(d.metre?" · "+d.metre+" m":"");
+    const baslik=(d.kime||"İsimsiz")+(d.yer?" · "+d.yer:"")+(d.tur==="cetvel"?(d.isAdi?" · "+d.isAdi:"")+" · cetvel":(d.metre?" · "+d.metre+" m":""));
     const ac=el("button",{type:"button",text:"Aç"});
     ac.addEventListener("click",()=>{state=temizle(d);seciliFirma=state.firma;currentId=d.id;alanlariDoldur();degisti();listeCiz();durum("Kayıtlı teklif açıldı.");window.scrollTo({top:0});});
     const sil=el("button",{type:"button",class:"x",text:silOnay===d.id?"Kalıcı olarak sil":"Sil"});
@@ -496,9 +573,9 @@ async function baglan(aday,elle){
     Promise.all(Object.keys(FIRMALAR).map(f=>ghIstek("/contents/"+FIRMALAR[f].kase,{ham:true}).then(r=>r.ok?r.blob():null).then(b=>b?new Promise(c=>{const fr=new FileReader();fr.onload=()=>c(fr.result);fr.onerror=()=>c(null);fr.readAsDataURL(b);}):null).then(u=>{if(u){kaseUrls[f]=u;onizle();}}))),
     ghIstek("/contents/sablon.json",{ham:true}).then(r=>r.ok?r.json():null).then(sb=>{
       if(!sb||typeof sb!=="object") return;
-      const bos=govde(state)===govde(bosTeklif(state.firma));
+      const bos=govde(state)===govde(bosTeklif(state.firma,state.tur));
       SABLONLAR=sb.kalemler||sb.notlar?{han:sb}:sb;
-      if(!currentId&&bos){const y=bosTeklif(state.firma);state.isAdi=y.isAdi;state.kalemler=y.kalemler;state.notlar=y.notlar;alanlariDoldur();onizle();}
+      if(!currentId&&bos){sablonUygula();alanlariDoldur();onizle();}
     }),
     listeOku().then(o=>{kayitlar=sirala(o.liste);listeCiz();})
   ];

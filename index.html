@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Han Grup teklif formu</title>
+<title>Teklif formu</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600&family=Carlito:wght@400;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* Düzen: solda form (dar sütun), sağda yapışkan A4 önizleme; dar ekranda alt alta. */
 :root{
@@ -94,6 +94,18 @@ a{color:var(--brand)}
 #pFoot{position:absolute;left:66px;right:36px;top:1026px;display:flex;justify-content:space-between;align-items:center;font-size:17px;color:#3c3c3c}
 #pFoot span{display:flex;align-items:center;gap:8px;white-space:nowrap}
 #pFoot canvas{width:30px;height:30px}
+#sheet.firma-han .f-cks,#sheet.firma-cks .f-han{display:none !important}
+#cLogo{position:absolute;left:48px;top:50px;width:372px;height:auto;max-width:none}
+#cDate{position:absolute;right:52px;top:148px;font-size:14px;color:#555}
+#cLine,#cFootLine{position:absolute;left:40px;right:52px;height:4px;border-top:1.5px solid #d9c27a;border-bottom:1.5px solid #555}
+#cLine{top:172px}
+#cFootLine{top:1062px}
+#cFoot{position:absolute;left:40px;right:52px;top:1074px;display:flex;justify-content:center;gap:48px;font-family:"Barlow Semi Condensed","Arial Narrow",sans-serif;font-weight:600;font-size:15.5px;color:#444;white-space:nowrap}
+#sheet.firma-cks #pStamp{width:236px;margin-right:0}
+.firmalar{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.firma{padding:14px 10px;font-size:15px;border-width:2px}
+.firma[aria-pressed="true"]{border-color:var(--brand);background:var(--brand);color:var(--brand-ink)}
+.saved .f{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--brand)}
 #pBar{position:absolute;left:36px;right:7px;top:1072px;height:27px;background:#3f6790}
 @media (prefers-reduced-motion:no-preference){button{transition:border-color .12s}}
 </style>
@@ -102,9 +114,18 @@ a{color:var(--brand)}
 <div class="wrap">
   <div class="col">
     <header>
-      <h1>Han Grup teklif formu</h1>
+      <h1>Teklif formu</h1>
       <p class="sub">Kutuları doldurun; sağdaki antetli sayfa anında güncellenir.</p>
     </header>
+
+    <section class="card">
+      <h2>Firma</h2>
+      <div class="firmalar" role="group" aria-label="Teklifi veren firma">
+        <button type="button" class="firma" id="fFirma-han" data-firma="han" aria-pressed="true">Han Grup</button>
+        <button type="button" class="firma" id="fFirma-cks" data-firma="cks" aria-pressed="false">CKS Yıldız İnşaat</button>
+      </div>
+      <p class="hint">Antet, kaşe/imza ve hazır notlar seçilen firmaya göre gelir.</p>
+    </section>
 
     <section class="card" id="baglanti">
       <h2>GitHub bağlantısı</h2>
@@ -195,17 +216,22 @@ a{color:var(--brand)}
     <div class="preview-box">
       <div id="scaler">
         <div id="sheetHolder">
-          <div id="sheet">
-            <canvas id="hdr" width="2382" height="600"></canvas>
-            <img id="pLogo" src="logo-beyaz.webp" alt="Han Grup Yazılım İnşaat Taahhüt Limited Şirketi">
-            <div id="pDate"></div>
+          <div id="sheet" class="firma-han">
+            <canvas id="hdr" class="f-han" width="2382" height="600"></canvas>
+            <img id="pLogo" class="f-han" src="logo-beyaz.webp" alt="Han Grup Yazılım İnşaat Taahhüt Limited Şirketi">
+            <div id="pDate" class="f-han"></div>
+            <img id="cLogo" class="f-cks" src="logo-cks.webp" alt="CKS Yıldız İnşaat Taahhüt Limited Şirketi">
+            <div id="cDate" class="f-cks"></div>
+            <div id="cLine" class="f-cks"></div>
+            <div id="cFootLine" class="f-cks"></div>
+            <div id="cFoot" class="f-cks"><span>Tel.: (0.224) 372 25 26</span><span>İstiklal Mah. Evliya Sk. No. 3/1</span><span>Gürsu / BURSA</span></div>
             <div id="pBody"></div>
-            <div id="pFoot">
+            <div id="pFoot" class="f-han">
               <span><canvas id="icTel" width="90" height="90"></canvas>0539 597 00 05</span>
               <span><canvas id="icMail" width="90" height="90"></canvas>han.grupinsaat16@gmail.com</span>
               <span><canvas id="icWeb" width="90" height="90"></canvas>www.hangrupinsaat.com</span>
             </div>
-            <div id="pBar"></div>
+            <div id="pBar" class="f-han"></div>
           </div>
         </div>
       </div>
@@ -223,16 +249,25 @@ const el=(tag,props,kids)=>{const e=document.createElement(tag);if(props)for(con
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const bugun=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
 
-let SABLON={kalemler:[],notlar:[]}, kaseUrl=null; // asıl şablon gizli depodan gelir
-function bosTeklif(){
-  return {tarih:bugun(),hitap:"dikkat",kime:"",yer:"",metre:"",isAdi:"Palplanş Çakım",
+const FIRMALAR={
+  han:{ad:"Han Grup",dosya:"HAN GRUP",kase:"kase-imza.webp",isAdi:"Palplanş Çakım",
+    cumle:(yer,m,is)=>yer+" Bölgesindeki "+m+" metre olan "+is+" İşinizi Aşağıdaki Fiyatlardan Yapmayı Taahhüt Ederiz."},
+  cks:{ad:"CKS Yıldız İnşaat",dosya:"CKS YILDIZ İNŞAAT",kase:"kase-imza-cks.webp",isAdi:"palplanş çakım",
+    cumle:(yer,m,is)=>yer+" Bölgesindeki "+m+" metre olan "+is+" işinizi aşağıdaki fiyatlardan yapmayı taahhüt ederiz."}
+};
+const FIRMA_ANAHTAR="teklifFormuFirma";
+let SABLONLAR={}, kaseUrls={}; // asıl şablon ve kaşeler gizli depodan gelir
+let seciliFirma="han"; try{const f=localStorage.getItem(FIRMA_ANAHTAR);if(FIRMALAR[f])seciliFirma=f;}catch(e){}
+function bosTeklif(firma){
+  firma=FIRMALAR[firma]?firma:seciliFirma; const SABLON=SABLONLAR[firma]||{};
+  return {firma:firma,tarih:bugun(),hitap:"dikkat",kime:"",yer:"",metre:"",isAdi:FIRMALAR[firma].isAdi,
     kalemler:(Array.isArray(SABLON.kalemler)&&SABLON.kalemler.length?SABLON.kalemler:[{aciklama:"",fiyat:"",birim:"TL/M.TÜL +KDV"}]).map(k=>({id:uid(),aciklama:String(k.aciklama||""),fiyat:String(k.fiyat||""),birim:String(k.birim||"TL/M.TÜL +KDV")})),
     notlar:(Array.isArray(SABLON.notlar)?SABLON.notlar:[]).map((m,i)=>({id:"n"+i,metin:String(m),sec:true}))};
 }
 function temizle(v){ // kayıttan gelen veriyi güvenli biçime getir
-  const b=bosTeklif(),s=v&&typeof v==="object"?v:{};
+  const s=v&&typeof v==="object"?v:{}, firma=FIRMALAR[s.firma]?s.firma:"han", b=bosTeklif(firma);
   const str=(x,d)=>typeof x==="string"?x:d;
-  return {tarih:/^\d{4}-\d{2}-\d{2}$/.test(s.tarih)?s.tarih:b.tarih,
+  return {firma:firma,tarih:/^\d{4}-\d{2}-\d{2}$/.test(s.tarih)?s.tarih:b.tarih,
     hitap:["dikkat","sayin","duz"].includes(s.hitap)?s.hitap:"dikkat",
     kime:str(s.kime,""),yer:str(s.yer,""),metre:str(s.metre,""),isAdi:str(s.isAdi,b.isAdi),
     kalemler:Array.isArray(s.kalemler)?s.kalemler.map(k=>({id:str(k&&k.id,uid()),aciklama:str(k&&k.aciklama,""),fiyat:str(k&&k.fiyat,""),birim:str(k&&k.birim,"TL/M.TÜL +KDV")})):b.kalemler,
@@ -280,12 +315,13 @@ function antetCiz(){
 
 /* ---------- önizleme ---------- */
 function onizle(){
-  $("pDate").textContent=tarihMetni();
+  $("sheet").className="firma-"+state.firma;
+  $("pDate").textContent=tarihMetni(); $("cDate").textContent="Tarih: "+tarihMetni();
   const b=$("pBody"); b.textContent=""; b.style.fontSize="";
   b.appendChild(el("p",{class:"ttl",text:"TEKLİF"}));
   b.appendChild(el("p",{class:"kime",text:hitapMetni()}));
   const yer=state.yer.trim()||"…………", m=state.metre.trim()||"……", is=state.isAdi.trim()||"…………";
-  b.appendChild(el("p",{class:"para",text:yer+" Bölgesindeki "+m+" metre olan "+is+" İşinizi Aşağıdaki Fiyatlardan Yapmayı Taahhüt Ederiz."}));
+  b.appendChild(el("p",{class:"para",text:FIRMALAR[state.firma].cumle(yer,m,is)}));
   if(state.kalemler.length){
     const tb=el("tbody");
     state.kalemler.forEach(k=>{
@@ -300,7 +336,7 @@ function onizle(){
     sec.forEach(n=>b.appendChild(el("p",{class:"n",text:"- "+n.metin.trim()})));
   }
   b.appendChild(el("div",{class:"fill"}));
-  if(kaseUrl) b.appendChild(el("img",{id:"pStamp",src:kaseUrl,alt:"Kaşe ve imza"}));
+  if(kaseUrls[state.firma]) b.appendChild(el("img",{id:"pStamp",src:kaseUrls[state.firma],alt:"Kaşe ve imza"}));
   let fs=15.5; // sayfaya sığmazsa yazıyı küçült
   while(b.scrollHeight>b.clientHeight+1&&fs>10){fs-=.5;b.style.fontSize=fs+"px";}
 }
@@ -310,7 +346,20 @@ function olcekle(){
 }
 
 /* ---------- form ---------- */
+function govde(t){return JSON.stringify([t.isAdi,t.kalemler.map(k=>[k.aciklama,k.fiyat,k.birim]),t.notlar.map(n=>[n.metin,n.sec])]);}
+function firmaDugmeleri(){document.querySelectorAll(".firma").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.firma===state.firma)));}
+function firmaSec(f){
+  if(!FIRMALAR[f]||f===state.firma) return;
+  const eski=bosTeklif(state.firma), dokunulmadi=govde(state)===govde(eski);
+  seciliFirma=f; try{localStorage.setItem(FIRMA_ANAHTAR,f);}catch(e){}
+  state.firma=f;
+  if(dokunulmadi){const y=bosTeklif(f);state.isAdi=y.isAdi;state.kalemler=y.kalemler;state.notlar=y.notlar;}
+  alanlariDoldur(); degisti();
+  durum(FIRMALAR[f].ad+" seçildi."+(dokunulmadi?"":" İş kalemleri ve notlar yazdığınız gibi bırakıldı."));
+}
+document.querySelectorAll(".firma").forEach(b=>b.addEventListener("click",()=>firmaSec(b.dataset.firma)));
 function alanlariDoldur(){
+  firmaDugmeleri();
   $("fTarih").value=state.tarih; $("fHitap").value=state.hitap; $("fKime").value=state.kime;
   $("fYer").value=state.yer; $("fMetre").value=state.metre; $("fIs").value=state.isAdi;
   kalemleriCiz(); notlariCiz();
@@ -355,7 +404,7 @@ $("btnKalem").addEventListener("click",()=>{const k={id:uid(),aciklama:"",fiyat:
 function notEkle(){const t=$("fYeniNot"),v=t.value.trim();if(!v)return;state.notlar.push({id:uid(),metin:v,sec:true});t.value="";notlariCiz();degisti();}
 $("btnNot").addEventListener("click",notEkle);
 $("fYeniNot").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();notEkle();}});
-$("btnYeni").addEventListener("click",()=>{state=bosTeklif();currentId=null;alanlariDoldur();degisti();listeCiz();durum("Yeni teklif açıldı. Tarih bugüne ayarlandı.");});
+$("btnYeni").addEventListener("click",()=>{state=bosTeklif(state.firma);currentId=null;alanlariDoldur();degisti();listeCiz();durum("Yeni teklif açıldı. Tarih bugüne ayarlandı.");});
 document.body.appendChild(el("datalist",{id:"birimler"},["TL/M.TÜL +KDV","TL/M² +KDV","TL/ADET +KDV","TL/GÜN +KDV","TL/TON +KDV","TL +KDV"].map(v=>el("option",{value:v}))));
 
 function durum(m,hata){const s=$("status");s.textContent=m;s.classList.toggle("err",!!hata);}
@@ -410,7 +459,7 @@ function listeCiz(){
     const p=String(d.tarih||"").split("-");
     const baslik=(d.kime||"İsimsiz")+(d.yer?" · "+d.yer:"")+(d.metre?" · "+d.metre+" m":"");
     const ac=el("button",{type:"button",text:"Aç"});
-    ac.addEventListener("click",()=>{state=temizle(d);currentId=d.id;alanlariDoldur();degisti();listeCiz();durum("Kayıtlı teklif açıldı.");window.scrollTo({top:0});});
+    ac.addEventListener("click",()=>{state=temizle(d);seciliFirma=state.firma;currentId=d.id;alanlariDoldur();degisti();listeCiz();durum("Kayıtlı teklif açıldı.");window.scrollTo({top:0});});
     const sil=el("button",{type:"button",class:"x",text:silOnay===d.id?"Kalıcı olarak sil":"Sil"});
     sil.addEventListener("click",async()=>{
       if(silOnay!==d.id){silOnay=d.id;listeCiz();return;}
@@ -418,7 +467,7 @@ function listeCiz(){
       try{await listeDegistir(l=>l.filter(x=>x&&x.id!==d.id),"Teklif silindi");if(currentId===d.id)currentId=null;durum("Teklif silindi.");}catch(e){durum("Silinemedi. Yeniden deneyin.",true);listeCiz();}
     });
     ul.appendChild(el("li",{class:d.id===currentId?"cur":""},[
-      el("div",null,[el("div",{class:"t",text:baslik}),el("div",{class:"d",text:p.length===3?p[2]+"."+p[1]+"."+p[0]:""})]),
+      el("div",null,[el("div",{class:"f",text:(FIRMALAR[d.firma]||FIRMALAR.han).ad}),el("div",{class:"t",text:baslik}),el("div",{class:"d",text:p.length===3?p[2]+"."+p[1]+"."+p[0]:""})]),
       el("div",{class:"b"},[ac,sil])
     ]));
   });
@@ -444,10 +493,12 @@ async function baglan(aday,elle){
   bagGorunum("Bağlı. Teklifler GitHub'daki gizli teklif-kayitlari deposuna kaydediliyor.");
   $("listStatus").textContent="Kayıtlar yükleniyor…";
   const isler=[
-    ghIstek("/contents/kase-imza.webp",{ham:true}).then(r=>r.ok?r.blob():null).then(b=>b?new Promise(c=>{const f=new FileReader();f.onload=()=>c(f.result);f.onerror=()=>c(null);f.readAsDataURL(b);}):null).then(u=>{if(u){kaseUrl=u;onizle();}}),
-    ghIstek("/contents/sablon.json",{ham:true}).then(r=>r.ok?r.json():null).then(s=>{
-      if(!s) return; SABLON=s;
-      if(!currentId&&!state.kime&&!state.yer&&!state.metre){state=bosTeklif();alanlariDoldur();onizle();}
+    Promise.all(Object.keys(FIRMALAR).map(f=>ghIstek("/contents/"+FIRMALAR[f].kase,{ham:true}).then(r=>r.ok?r.blob():null).then(b=>b?new Promise(c=>{const fr=new FileReader();fr.onload=()=>c(fr.result);fr.onerror=()=>c(null);fr.readAsDataURL(b);}):null).then(u=>{if(u){kaseUrls[f]=u;onizle();}}))),
+    ghIstek("/contents/sablon.json",{ham:true}).then(r=>r.ok?r.json():null).then(sb=>{
+      if(!sb||typeof sb!=="object") return;
+      const bos=govde(state)===govde(bosTeklif(state.firma));
+      SABLONLAR=sb.kalemler||sb.notlar?{han:sb}:sb;
+      if(!currentId&&bos){const y=bosTeklif(state.firma);state.isAdi=y.isAdi;state.kalemler=y.kalemler;state.notlar=y.notlar;alanlariDoldur();onizle();}
     }),
     listeOku().then(o=>{kayitlar=sirala(o.liste);listeCiz();})
   ];
@@ -455,12 +506,12 @@ async function baglan(aday,elle){
   if(sonuc[2].status==="rejected") $("listStatus").textContent="Kayıtlar okunamadı. Sayfayı yenileyip yeniden deneyin.";
 }
 $("btnBaglan").addEventListener("click",()=>{const v=$("fToken").value.trim();if(!v){bagGorunum("Önce anahtarı kutuya yapıştırın.",true);return;}baglan(v,true);});
-$("btnKes").addEventListener("click",()=>{try{localStorage.removeItem(ANAHTAR);}catch(e){} token=null;kayitlar=[];kaseUrl=null;listeCiz();onizle();$("listStatus").textContent="Kayıtları görmek için GitHub bağlantısını kurun.";bagGorunum("Bağlantı bu cihazdan kaldırıldı.");});
+$("btnKes").addEventListener("click",()=>{try{localStorage.removeItem(ANAHTAR);}catch(e){} token=null;kayitlar=[];kaseUrls={};listeCiz();onizle();$("listStatus").textContent="Kayıtları görmek için GitHub bağlantısını kurun.";bagGorunum("Bağlantı bu cihazdan kaldırıldı.");});
 
 /* ---------- PDF ---------- */
 function dosyaAdi(){
   const p=state.tarih.split("-"), k=state.kime.trim().replace(/[\\/:*?"<>|]+/g," ").slice(0,60);
-  return "HAN GRUP - TEKLİF - "+p[2]+"."+p[1]+"."+p[0]+(k?" - "+k:"")+".pdf";
+  return FIRMALAR[state.firma].dosya+" - TEKLİF - "+p[2]+"."+p[1]+"."+p[0]+(k?" - "+k:"")+".pdf";
 }
 async function pdfUret(){
   if(!window.html2canvas||!window.jspdf) throw new Error("kitaplik");

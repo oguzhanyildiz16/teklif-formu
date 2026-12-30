@@ -11,7 +11,7 @@
 /* Düzen: solda form (dar sütun), sağda yapışkan A4 önizleme; dar ekranda alt alta. */
 :root{
   --bg:#eef1f5; --panel:#ffffff; --ink:#1b2a3c; --muted:#5d6b7c; --line:#d3dae3;
-  --brand:#3f6790; --brand-ink:#ffffff; --coral:#e9705b; --danger:#b3372a; --field:#f7f9fb;
+  --brand:#3f6790; --brand-ink:#ffffff; --coral:#e9705b; --danger:#b3372a; --field:#f7f9fb; --ok:#1f7a45; --warn:#9a6200;
   --ui:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
   --doc:"Carlito","Calibri","Segoe UI",Arial,sans-serif;
   color-scheme:light;
@@ -19,13 +19,13 @@
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     --bg:#131a23; --panel:#1b2532; --ink:#e7edf4; --muted:#9aa8b8; --line:#33414f;
-    --brand:#6f9bc6; --brand-ink:#0e1620; --coral:#f08a77; --danger:#ef8478; --field:#141c26;
+    --brand:#6f9bc6; --brand-ink:#0e1620; --coral:#f08a77; --danger:#ef8478; --field:#141c26; --ok:#63c58c; --warn:#e3b04f;
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
   --bg:#131a23; --panel:#1b2532; --ink:#e7edf4; --muted:#9aa8b8; --line:#33414f;
-  --brand:#6f9bc6; --brand-ink:#0e1620; --coral:#f08a77; --danger:#ef8478; --field:#141c26;
+  --brand:#6f9bc6; --brand-ink:#0e1620; --coral:#f08a77; --danger:#ef8478; --field:#141c26; --ok:#63c58c; --warn:#e3b04f;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -60,7 +60,21 @@ button[disabled]{opacity:.55;cursor:default}
 .status{font-size:13px;color:var(--muted);min-height:1.3em;margin:0}
 .status.err{color:var(--danger)}
 [hidden]{display:none !important}
-body.kilitli .wrap{display:none}
+body.kilitli .wrap,body.kilitli #ustNav,body.kilitli #makinelerSayfa{display:none}
+#ustNav{max-width:1400px;margin:0 auto;padding:16px 16px 0;display:flex;gap:8px}
+.sekme{padding:8px 18px}
+.sekme[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+#makinelerSayfa{max-width:1400px;margin:0 auto;padding:20px 16px 48px}
+.tablo{overflow-x:auto}
+#makineTablo{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+#makineTablo th{text-align:left;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+#makineTablo td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+#makineTablo td.ad{white-space:normal;min-width:170px}
+#makineTablo td.ad b{display:block}
+#makineTablo td.ad span{font-size:12.5px;color:var(--muted)}
+#makineTablo select,#makineTablo input{padding:6px 8px;width:auto;min-width:130px}
+.hap{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid currentColor}
+.hap.iyi{color:var(--ok)}.hap.uyari{color:var(--warn)}.hap.kotu{color:var(--danger)}.hap.yok{color:var(--muted)}
 body:not(.kilitli) #kilit{display:none}
 #kilit{max-width:520px;margin:64px auto;padding:24px 20px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
 #girisForm[hidden]{display:none !important}
@@ -137,7 +151,21 @@ a{color:var(--brand)}
     <button type="submit" class="primary" id="btnGiris">Giriş</button>
   </form>
 </div>
-<div class="wrap">
+<nav id="ustNav" aria-label="Bölümler">
+  <button type="button" class="sekme" id="sekTeklif" data-sayfa="teklif" aria-pressed="true">Teklif</button>
+  <button type="button" class="sekme" id="sekMakine" data-sayfa="makineler" aria-pressed="false">Makineler</button>
+</nav>
+<div id="makinelerSayfa" hidden>
+  <section class="card">
+    <h2>Makineler ve periyodik muayene takibi</h2>
+    <p class="hint">Bilgiler tescil belgelerinden alındı. Muayene tarihlerini yetkili muayene firmasının verdiği rapora göre girin; firma seçimi ve tarihler bu cihazda saklanır.</p>
+    <div class="tablo"><table id="makineTablo">
+      <thead><tr><th>Firma</th><th>Makine</th><th>Yıl</th><th>Plaka</th><th>Şasi seri no</th><th>Motor seri no</th><th>Motor gücü</th><th>Son muayene</th><th>Geçerlilik bitişi</th><th>Durum</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+</div>
+<div class="wrap" id="teklifSayfa">
   <div class="col">
     <header>
       <h1>Teklif formu</h1>
@@ -522,6 +550,40 @@ function listeCiz(){
   });
 }
 
+/* ---------- makineler ---------- */
+const MAKINE_ANAHTAR="teklifFormuMakineler";
+let MAKINELER=[];
+function makineKayit(){try{const v=JSON.parse(localStorage.getItem(MAKINE_ANAHTAR)||"{}");return v&&typeof v==="object"?v:{};}catch(e){return {};}}
+function makineDurum(g){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(g||"")) return ["yok","Tarih girilmedi"];
+  const p=g.split("-"), gun=Math.round((new Date(+p[0],+p[1]-1,+p[2])-new Date(new Date().toDateString()))/864e5);
+  if(gun<0) return ["kotu","Süresi "+(-gun)+" gün önce doldu"];
+  if(gun<=30) return ["uyari",gun+" gün kaldı"];
+  return ["iyi","Geçerli · "+gun+" gün"];
+}
+function makineleriCiz(){
+  const tb=$("makineTablo").tBodies[0]; tb.textContent=""; const kayit=makineKayit();
+  MAKINELER.forEach(m=>{
+    const k=Object.assign({firma:m.firma||"",son:m.son||"",gecerlilik:m.gecerlilik||""},kayit[m.id]||{});
+    const yaz=()=>{try{const t=makineKayit();t[m.id]=k;localStorage.setItem(MAKINE_ANAHTAR,JSON.stringify(t));}catch(e){}};
+    const f=el("select",{id:"mf-"+m.id,"aria-label":m.marka+" "+m.tip+" firması"},[["","Seçilmedi"],["han","Han Grup"],["cks","CKS Yıldız İnşaat"]].map(o=>el("option",{value:o[0],text:o[1]}))); f.value=k.firma;
+    const son=el("input",{type:"date",id:"ms-"+m.id,"aria-label":m.marka+" "+m.tip+" son muayene tarihi"}); son.value=k.son;
+    const gec=el("input",{type:"date",id:"mg-"+m.id,"aria-label":m.marka+" "+m.tip+" geçerlilik bitişi"}); gec.value=k.gecerlilik;
+    const hap=el("span",{class:"hap"}); const hapYaz=()=>{const d=makineDurum(k.gecerlilik);hap.className="hap "+d[0];hap.textContent=d[1];}; hapYaz();
+    f.addEventListener("change",()=>{k.firma=f.value;yaz();});
+    son.addEventListener("change",()=>{k.son=son.value;if(son.value&&!gec.value){const p=son.value.split("-");k.gecerlilik=(+p[0]+1)+"-"+p[1]+"-"+p[2];gec.value=k.gecerlilik;}yaz();hapYaz();});
+    gec.addEventListener("change",()=>{k.gecerlilik=gec.value;yaz();hapYaz();});
+    const td=(t,c)=>el("td",c?{class:c,text:t}:{text:t});
+    tb.appendChild(el("tr",null,[el("td",null,[f]),el("td",{class:"ad"},[el("b",{text:m.marka+" "+m.tip}),el("span",{text:m.cins+" · "+m.yuruyus})]),td(m.yil),td(m.plaka),td(m.sasi),td(m.motor),td(m.guc),el("td",null,[son]),el("td",null,[gec]),el("td",null,[hap])]));
+  });
+}
+function sayfaSec(s){
+  const mk=s==="makineler"; $("makinelerSayfa").hidden=!mk; $("teklifSayfa").hidden=mk;
+  document.querySelectorAll(".sekme").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.sayfa===s)));
+  if(!mk) olcekle();
+}
+document.querySelectorAll(".sekme").forEach(b=>b.addEventListener("click",()=>sayfaSec(b.dataset.sayfa)));
+
 /* ---------- bağlantı ---------- */
 function tamBaglanti(){return location.origin+location.pathname+"#k="+linkAnahtar;}
 $("btnLink").addEventListener("click",async()=>{
@@ -574,7 +636,7 @@ if(hm){anahtar=hm[1];try{localStorage.setItem(LINK_ANAHTAR,anahtar);}catch(e){} 
 else{try{anahtar=localStorage.getItem(LINK_ANAHTAR);}catch(e){}}
 const SIFRE_ANAHTAR="teklifFormuGiris";
 function ac(v){
-  linkAnahtar=anahtar; SABLONLAR=v.sablon||{}; kaseUrls=v.kase||{};
+  linkAnahtar=anahtar; SABLONLAR=v.sablon||{}; kaseUrls=v.kase||{}; MAKINELER=Array.isArray(v.makineler)?v.makineler:[]; makineleriCiz();
   state=bosTeklif(seciliFirma,"birim"); kayitlar=sirala(kayitOku());
   document.body.classList.remove("kilitli");
   antetCiz(); alanlariDoldur(); onizle(); olcekle(); listeCiz();

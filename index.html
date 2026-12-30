@@ -63,6 +63,7 @@ button[disabled]{opacity:.55;cursor:default}
 body.kilitli .wrap{display:none}
 body:not(.kilitli) #kilit{display:none}
 #kilit{max-width:520px;margin:64px auto;padding:24px 20px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+#girisForm[hidden]{display:none !important}
 #kilit p{color:var(--muted);margin:10px 0 0}
 details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--brand)}
 a{color:var(--brand)}
@@ -128,7 +129,14 @@ a{color:var(--brand)}
 </style>
 </head>
 <body class="kilitli">
-<div id="kilit"><h1>Teklif formu</h1><p id="kilitMesaj" role="status">Açılıyor…</p></div>
+<div id="kilit"><h1>Teklif formu</h1><p id="kilitMesaj" role="status">Açılıyor…</p>
+  <form id="girisForm" hidden style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
+    <label for="fSifre">Giriş şifresi
+      <input type="password" id="fSifre" inputmode="numeric" autocomplete="off">
+    </label>
+    <button type="submit" class="primary" id="btnGiris">Giriş</button>
+  </form>
+</div>
 <div class="wrap">
   <div class="col">
     <header>
@@ -521,12 +529,13 @@ $("btnLink").addEventListener("click",async()=>{
   try{await navigator.clipboard.writeText(l);$("linkDurum").textContent="Bağlantı kopyalandı. İstediğiniz kişiye gönderebilirsiniz.";}
   catch(e){kutu.hidden=false;kutu.value=l;kutu.focus();kutu.select();$("linkDurum").textContent="Kutudaki bağlantıyı kopyalayın.";}
 });
-async function veriAc(k){
+async function veriAc(k,sifre){
   let r; try{r=await fetch("veri.bin?t="+Date.now(),{cache:"no-store"});}catch(e){throw new Error("ag");}
   if(!r.ok) throw new Error("ag");
   const buf=new Uint8Array(await r.arrayBuffer());
   const ham=Uint8Array.from(atob(k.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
-  const key=await crypto.subtle.importKey("raw",ham,"AES-GCM",false,["decrypt"]);
+  const sb=new TextEncoder().encode(sifre), birles=new Uint8Array(ham.length+sb.length); birles.set(ham); birles.set(sb,ham.length);
+  const key=await crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",birles),"AES-GCM",false,["decrypt"]);
   const acik=await crypto.subtle.decrypt({name:"AES-GCM",iv:buf.subarray(0,12)},key,buf.subarray(12));
   return JSON.parse(new TextDecoder().decode(acik));
 }
@@ -563,18 +572,26 @@ try{localStorage.removeItem("teklifFormuGithubAnahtari");}catch(e){}
 let anahtar=null; const hm=location.hash.match(/k=([A-Za-z0-9_-]{20,})/);
 if(hm){anahtar=hm[1];try{localStorage.setItem(LINK_ANAHTAR,anahtar);}catch(e){} try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}}
 else{try{anahtar=localStorage.getItem(LINK_ANAHTAR);}catch(e){}}
-if(!anahtar) kilitle("Bu form yalnızca size gönderilen özel bağlantıyla açılır. Bağlantıyı gönderen kişiden yeniden isteyin.");
-else veriAc(anahtar).then(v=>{
+const SIFRE_ANAHTAR="teklifFormuGiris";
+function ac(v){
   linkAnahtar=anahtar; SABLONLAR=v.sablon||{}; kaseUrls=v.kase||{};
   state=bosTeklif(seciliFirma,"birim"); kayitlar=sirala(kayitOku());
   document.body.classList.remove("kilitli");
   antetCiz(); alanlariDoldur(); onizle(); olcekle(); listeCiz();
   if(window.ResizeObserver) new ResizeObserver(olcekle).observe($("scaler")); else addEventListener("resize",olcekle);
   if(document.fonts&&document.fonts.ready) document.fonts.ready.then(onizle);
-}).catch(e=>{
-  if(e&&e.message==="ag") kilitle("Form verisi yüklenemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin.");
-  else{try{localStorage.removeItem(LINK_ANAHTAR);}catch(x){} kilitle("Bu bağlantı geçerli değil. Bağlantıyı gönderen kişiden yenisini isteyin.");}
-});
+}
+function sifreSor(m){$("kilitMesaj").textContent=m;$("girisForm").hidden=false;$("btnGiris").disabled=false;$("fSifre").focus();}
+function girisDene(sifre,elle){
+  return veriAc(anahtar,sifre).then(v=>{try{sessionStorage.setItem(SIFRE_ANAHTAR,sifre);}catch(e){} $("fSifre").value="";ac(v);}).catch(e=>{
+    try{sessionStorage.removeItem(SIFRE_ANAHTAR);}catch(x){}
+    if(e&&e.message==="ag") sifreSor("Form verisi yüklenemedi. İnternet bağlantınızı kontrol edip yeniden deneyin.");
+    else sifreSor(elle?"Şifre yanlış. Yeniden deneyin. Şifre doğruysa bağlantınız eskimiş olabilir; yenisini isteyin.":"Devam etmek için giriş şifresini yazın.");
+  });
+}
+$("girisForm").addEventListener("submit",e=>{e.preventDefault();const v=$("fSifre").value.trim();if(!v){sifreSor("Önce şifreyi yazın.");return;}$("btnGiris").disabled=true;$("kilitMesaj").textContent="Açılıyor…";girisDene(v,true);});
+if(!anahtar) kilitle("Bu form yalnızca size gönderilen özel bağlantıyla açılır. Bağlantıyı gönderen kişiden yeniden isteyin.");
+else{let s0=null;try{s0=sessionStorage.getItem(SIFRE_ANAHTAR);}catch(e){} if(s0) girisDene(s0,false); else sifreSor("Devam etmek için giriş şifresini yazın.");}
 })();
 </script>
 </body>
